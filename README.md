@@ -76,3 +76,16 @@ Use the empty byte string for an absent body. The credential is the access token
 - Pull changes on launch, reconnect, and periodically in the foreground. Apply each page and save its returned cursor in one local transaction. Continue while `has_more` is true. A deleted record has `deleted: true` and `data: null`.
 - Owners invite people to individual entity datasets by email. Recipients sign in from the app, call `GET /api/v1/invitations`, and accept by POSTing `{}` to the invitation's acceptance endpoint. Viewers can pull, editors can also push, and owners manage access. An owner deletes an entity through the dataset endpoint. Each inviter can send up to 15 invitations per hour per app.
 - Keep local records, cursors, and pending edits separate by app, user, and dataset. On account changes or loss of dataset access, clear the old synced copy and stop submitting its queued writes. Devices learn about access changes the next time they connect.
+
+## Connect hosted Grok Bot
+
+The mobile app creates tokens from a dataset's sharing screen. A dataset owner can give a named connector read and write access to that dataset. Deletion is a separate permission, off by default.
+
+1. Use the mobile session to POST `{"name":"Grok Bot","expires_in_days":30,"allow_delete":false}` to `/api/v1/datasets/{dataset_id}/agent-tokens`. The supported expiry is 1 to 90 days and defaults to 30. Sign this request with App Attest when App Attest is enabled.
+2. Show the returned `token` once. In Grok Bot, add a **Remote HTTPS** custom connector using the Convergence `/mcp` URL and the `Authorization: Bearer <token>` header. Keep the token out of prompts. The connector is available to bots on the same Grok account.
+3. Use `GET /api/v1/datasets/{dataset_id}/agent-tokens` to show each token's name, expiry, permissions, last use, and revocation status. Use `DELETE /api/v1/datasets/{dataset_id}/agent-tokens/{token_id}` to revoke it. If the person who created a token loses ownership, the token loses access too.
+4. Use `GET /api/v1/datasets/{dataset_id}/agent-tokens/{token_id}/audit` to show the connector's applied mutations, newest first. Follow `next_cursor` while `has_more` is true. Owners can review the log after revoking a token.
+
+Grok calls `list_records`, `get_record`, and `put_record`. The token also enables `delete_record` if deletion was selected in the app. The server selects the dataset from the token. Record writes require a mutation UUID and an expected revision. Use a null expected revision to create a record. On a revision conflict, inspect the returned current record before retrying with a new mutation UUID. When retrying a request whose outcome is unknown, reuse its original mutation UUID and payload.
+
+The MCP endpoint uses Streamable HTTP and requires the token for discovery and tool calls. List calls return up to 25 records per page, and each token can make up to 120 tool calls per minute. To keep the endpoint off the public internet, make it reachable through a private network that your hosted Grok Bot can join. [Grok Bot private networking](https://docs.grok.com/grok-bot/private-networks)

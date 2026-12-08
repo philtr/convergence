@@ -6,7 +6,19 @@ defmodule Convergence.Sync.Datasets do
   import Ecto.Query
 
   alias Convergence.Repo
-  alias Convergence.Sync.{Auth, Dataset, Email, Invitation, Membership, MutationReceipt, Record}
+
+  alias Convergence.Sync.{
+    AgentGrants,
+    AgentMutationReceipt,
+    Auth,
+    Dataset,
+    Email,
+    Invitation,
+    Membership,
+    MutationReceipt,
+    Record
+  }
+
   alias Convergence.Sync.Auth.User
 
   @roles ~w(owner editor viewer)
@@ -70,40 +82,54 @@ defmodule Convergence.Sync.Datasets do
   def create(_scope, _params), do: {:error, :invalid_request}
 
   def pull(scope, id, params) do
-    with {:ok, cursor} <- counter(Map.get(params, "cursor", 0), 0, @max_counter),
-         {:ok, limit} <- counter(Map.get(params, "limit", 100), 1, 500) do
+    with {:ok, cursor, limit} <- validate_pull(params) do
       with_dataset(scope, id, @roles, :read, fn dataset, _role ->
-        records =
-          Repo.all(
-            from r in Record,
-              where: r.dataset_key == ^dataset.key and r.revision > ^cursor,
-              order_by: r.revision,
-              limit: ^(limit + 1)
-          )
-
-        {page, rest} = Enum.split(records, limit)
-        next_cursor = page |> List.last() |> record_cursor(cursor)
-
-        {:ok,
-         %{
-           "cursor" => next_cursor,
-           "has_more" => rest != [],
-           "records" => Enum.map(page, &record_json/1)
-         }}
+        pull_records(dataset, cursor, limit)
       end)
     end
   end
 
-  def push(scope, id, %{"mutations" => mutations})
-      when is_list(mutations) and length(mutations) in 1..@max_mutations do
-    with {:ok, mutations} <- validate_mutations(mutations) do
+  def push(scope, id, params) do
+    with {:ok, mutations} <- validate_mutations(params) do
       with_dataset(scope, id, ~w(owner editor), :write, fn dataset, _role ->
-        apply_mutations(dataset, scope.user_id, mutations)
+        receipt_scope = {MutationReceipt, [dataset_key: dataset.key, user_id: scope.user_id]}
+        apply_mutations(dataset, receipt_scope, mutations)
       end)
     end
   end
 
-  def push(_scope, _id, _params), do: {:error, :invalid_request}
+  @doc false
+  def pull_records(dataset, params) do
+    with {:ok, cursor, limit} <- validate_pull(params) do
+      pull_records(dataset, cursor, limit)
+    end
+  end
+
+  @doc false
+  def fetch_record(dataset, collection, record_id) do
+    with {:ok, key} <-
+           validate_record_key(%{"collection" => collection, "record_id" => record_id}) do
+      case Repo.get_by(Record,
+             dataset_key: dataset.key,
+             collection: key.collection,
+             record_id: key.record_id
+           ) do
+        nil -> {:error, :not_found}
+        record -> {:ok, record_json(record)}
+      end
+    end
+  end
+
+  @doc false
+  def push_agent_records(dataset, grant, params) do
+    with {:ok, mutations} <- validate_mutations(params) do
+      if grant.allow_delete or not Enum.any?(mutations, & &1.deleted) do
+        apply_mutations(dataset, {AgentMutationReceipt, [grant_id: grant.id]}, mutations)
+      else
+        {:error, :forbidden}
+      end
+    end
+  end
 
   def delete(scope, id) do
     with_entity(scope, id, ["owner"], :write, fn dataset, _role ->
@@ -208,6 +234,7 @@ defmodule Convergence.Sync.Datasets do
       with_entity(scope, id, ["owner"], :write, fn dataset, _role ->
         with {:ok, member} <- get_member(dataset.key, user_id),
              :ok <- allow_role_change(dataset, member, role) do
+          maybe_revoke_agent_grants(member, role)
           member = update!(member, %{role: role})
 
           email = Repo.one!(from u in User, where: u.id == ^user_id, select: u.email)
@@ -226,11 +253,17 @@ defmodule Convergence.Sync.Datasets do
         with :ok <- allow_member_removal(scope, user_id, role),
              {:ok, member} <- get_member(dataset.key, user_id),
              :ok <- allow_role_change(dataset, member, nil) do
+          maybe_revoke_agent_grants(member, nil)
           Repo.delete!(member)
           {:ok, nil}
         end
       end)
     end
+  end
+
+  @doc false
+  def with_owner(scope, id, lock, fun) do
+    with_dataset(scope, id, ["owner"], lock, fn dataset, _role -> fun.(dataset) end)
   end
 
   defp retry_create(scope, attrs) do
@@ -299,23 +332,51 @@ defmodule Convergence.Sync.Datasets do
     end
   end
 
-  defp lock_active_dataset(dataset_key) do
-    Repo.one(
-      from d in Dataset,
-        where: d.key == ^dataset_key and is_nil(d.archived_at),
-        lock: "FOR UPDATE"
-    )
+  @doc false
+  def lock_active_dataset(dataset_key, lock_clause \\ :write) do
+    from(d in Dataset, where: d.key == ^dataset_key and is_nil(d.archived_at))
+    |> lock_dataset(lock_clause)
+    |> Repo.one()
   end
 
   defp lock_dataset(query, :read), do: lock(query, "FOR SHARE")
   defp lock_dataset(query, :write), do: lock(query, "FOR UPDATE")
 
-  defp apply_mutations(dataset, user_id, mutations) do
+  defp validate_pull(params) when is_map(params) do
+    with {:ok, cursor} <- counter(Map.get(params, "cursor", 0), 0, @max_counter),
+         {:ok, limit} <- counter(Map.get(params, "limit", 100), 1, 500) do
+      {:ok, cursor, limit}
+    end
+  end
+
+  defp validate_pull(_params), do: {:error, :invalid_request}
+
+  defp pull_records(dataset, cursor, limit) do
+    records =
+      Repo.all(
+        from r in Record,
+          where: r.dataset_key == ^dataset.key and r.revision > ^cursor,
+          order_by: r.revision,
+          limit: ^(limit + 1)
+      )
+
+    {page, rest} = Enum.split(records, limit)
+    next_cursor = page |> List.last() |> record_cursor(cursor)
+
+    {:ok,
+     %{
+       "cursor" => next_cursor,
+       "has_more" => rest != [],
+       "records" => Enum.map(page, &record_json/1)
+     }}
+  end
+
+  defp apply_mutations(dataset, receipt_scope, mutations) do
     initial = {:ok, [], dataset.cursor}
 
     result =
       Enum.reduce_while(mutations, initial, fn mutation, {:ok, results, cursor} ->
-        case apply_mutation(dataset, user_id, mutation, cursor) do
+        case apply_mutation(dataset, receipt_scope, mutation, cursor) do
           {:ok, result, cursor} -> {:cont, {:ok, [result | results], cursor}}
           {:error, _} = error -> {:halt, error}
         end
@@ -327,18 +388,48 @@ defmodule Convergence.Sync.Datasets do
     end
   end
 
-  defp apply_mutation(dataset, user_id, mutation, cursor) do
-    key = [dataset_key: dataset.key, user_id: user_id, mutation_id: mutation.mutation_id]
+  defp apply_mutation(dataset, {receipt, scope}, mutation, cursor) do
+    key = [mutation_id: mutation.mutation_id] ++ scope
     request_hash = payload_hash(mutation)
 
-    case Repo.get_by(MutationReceipt, key) do
-      %MutationReceipt{request_hash: ^request_hash, result: result} -> {:ok, result, cursor}
-      %MutationReceipt{} -> {:error, :idempotency_conflict}
-      nil -> apply_new_mutation(dataset, mutation, cursor, key, request_hash)
+    case Repo.get_by(receipt, key) do
+      %{request_hash: ^request_hash, result: result} ->
+        {:ok, result, cursor}
+
+      nil ->
+        with {:ok, result, cursor} <- apply_new_mutation(dataset, mutation, cursor) do
+          attrs = key ++ [request_hash: request_hash, result: result]
+          insert_receipt(receipt, attrs, result, mutation)
+          {:ok, result, cursor}
+        end
+
+      _receipt ->
+        {:error, :idempotency_conflict}
     end
   end
 
-  defp apply_new_mutation(dataset, mutation, cursor, key, request_hash) do
+  defp insert_receipt(
+         AgentMutationReceipt,
+         attrs,
+         %{"status" => "applied", "record" => %{"revision" => revision}},
+         mutation
+       ) do
+    audit = [
+      applied_at: now(),
+      operation: if(mutation.deleted, do: "delete", else: "put"),
+      collection: mutation.collection,
+      record_id: mutation.record_id,
+      revision: revision
+    ]
+
+    Repo.insert!(struct!(AgentMutationReceipt, attrs ++ audit))
+  end
+
+  defp insert_receipt(receipt, attrs, _result, _mutation) do
+    Repo.insert!(struct!(receipt, attrs))
+  end
+
+  defp apply_new_mutation(dataset, mutation, cursor) do
     if mutation.deleted and mutation.collection == dataset.root_collection and
          mutation.record_id == dataset.root_record_id do
       {:error, :invalid_request}
@@ -365,7 +456,6 @@ defmodule Convergence.Sync.Datasets do
         "record" => record_json(record)
       }
 
-      Repo.insert!(struct!(MutationReceipt, key ++ [request_hash: request_hash, result: result]))
       {:ok, result, cursor}
     end
   end
@@ -385,7 +475,8 @@ defmodule Convergence.Sync.Datasets do
     )
   end
 
-  defp validate_mutations(mutations) do
+  defp validate_mutations(%{"mutations" => mutations})
+       when is_list(mutations) and length(mutations) in 1..@max_mutations do
     result =
       Enum.reduce_while(mutations, {:ok, []}, fn mutation, {:ok, acc} ->
         case validate_mutation(mutation) do
@@ -396,6 +487,8 @@ defmodule Convergence.Sync.Datasets do
 
     with {:ok, mutations} <- result, do: {:ok, Enum.reverse(mutations)}
   end
+
+  defp validate_mutations(_params), do: {:error, :invalid_request}
 
   defp validate_mutation(%{"mutation_id" => id, "expected_revision" => expected} = params)
        when is_nil(expected) or (is_integer(expected) and expected in 1..@max_counter) do
@@ -529,6 +622,13 @@ defmodule Convergence.Sync.Datasets do
 
   defp allow_role_change(_dataset, _member, _role), do: :ok
 
+  defp maybe_revoke_agent_grants(%Membership{role: "owner"} = member, role)
+       when role != "owner" do
+    AgentGrants.revoke_issuer(member.dataset_key, member.user_id)
+  end
+
+  defp maybe_revoke_agent_grants(_member, _role), do: :ok
+
   defp allow_member_removal(_scope, _user_id, "owner"), do: :ok
   defp allow_member_removal(%{user_id: user_id}, user_id, _role), do: :ok
   defp allow_member_removal(_scope, _user_id, _role), do: {:error, :forbidden}
@@ -585,24 +685,26 @@ defmodule Convergence.Sync.Datasets do
 
   defp uuid(_value), do: {:error, :invalid_request}
 
-  defp lookup_uuid(value) do
+  @doc false
+  def lookup_uuid(value) do
     case uuid(value) do
       {:ok, _} = result -> result
       {:error, _} -> {:error, :not_found}
     end
   end
 
-  defp counter(value, min, max) when is_integer(value) and value >= min and value <= max,
+  @doc false
+  def counter(value, min, max) when is_integer(value) and value >= min and value <= max,
     do: {:ok, value}
 
-  defp counter(value, min, max) when is_binary(value) and byte_size(value) <= 19 do
+  def counter(value, min, max) when is_binary(value) and byte_size(value) <= 19 do
     case Integer.parse(value) do
       {number, ""} -> counter(number, min, max)
       _ -> {:error, :invalid_request}
     end
   end
 
-  defp counter(_value, _min, _max), do: {:error, :invalid_request}
+  def counter(_value, _min, _max), do: {:error, :invalid_request}
 
   defp payload_hash(payload),
     do: :crypto.hash(:sha256, :erlang.term_to_binary(payload, [:deterministic]))

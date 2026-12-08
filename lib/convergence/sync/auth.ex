@@ -121,6 +121,7 @@ defmodule Convergence.Sync.Auth do
   def revoke(token, proof), do: with_refresh_session(token, proof, &disable_session/3)
 
   def rate_limit_invite(app_id, user_id), do: rate_limit("invite", app_id, user_id, 15, 60 * 60)
+  def rate_limit_agent(app_id, grant_id), do: rate_limit("agent", app_id, grant_id, 120, 60)
 
   def prune_expired do
     time = now()

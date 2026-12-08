@@ -38,6 +38,14 @@ defmodule ConvergenceWeb.Router do
     delete "/datasets/:dataset_id/invitations/:invitation_id", SyncController, :revoke, log: false
     get "/datasets/:dataset_id/members", SyncController, :members, log: false
     delete "/datasets/:dataset_id/members/:user_id", SyncController, :remove_member, log: false
+    get "/datasets/:dataset_id/agent-tokens", AgentTokenController, :index, log: false
+
+    delete "/datasets/:dataset_id/agent-tokens/:token_id", AgentTokenController, :revoke,
+      log: false
+
+    get "/datasets/:dataset_id/agent-tokens/:token_id/audit", AgentTokenController, :audit,
+      log: false
+
     get "/invitations", SyncController, :invitations, log: false
   end
 
@@ -49,10 +57,19 @@ defmodule ConvergenceWeb.Router do
     post "/datasets/:dataset_id/invitations", SyncController, :invite, log: false
     patch "/datasets/:dataset_id/members/:user_id", SyncController, :update_member, log: false
     post "/invitations/:invitation_id/accept", SyncController, :accept, log: false
+    post "/datasets/:dataset_id/agent-tokens", AgentTokenController, :create, log: false
   end
 
   defp authenticate_sync(conn, opts), do: ConvergenceWeb.SyncRequest.authenticate(conn, opts)
   defp require_sync_json(conn, opts), do: ConvergenceWeb.SyncRequest.require_json(conn, opts)
+
+  scope "/", ConvergenceWeb do
+    pipe_through :sync
+
+    post "/mcp", AgentMcpController, :post, log: false
+    get "/mcp", AgentMcpController, :unsupported, log: false
+    delete "/mcp", AgentMcpController, :unsupported, log: false
+  end
 
   scope "/", ConvergenceWeb do
     pipe_through :api

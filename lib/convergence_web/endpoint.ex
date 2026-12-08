@@ -46,15 +46,20 @@ defmodule ConvergenceWeb.Endpoint do
   plug ConvergenceWeb.CORS
   plug :reject_sync_body
 
-  plug Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
-    pass: ["*/*"],
-    body_reader: {ConvergenceWeb.SyncRequest, :read_body, []},
-    json_decoder: Phoenix.json_library()
+  @parsers Plug.Parsers.init(
+             parsers: [:urlencoded, :multipart, :json],
+             pass: ["*/*"],
+             body_reader: {ConvergenceWeb.SyncRequest, :read_body, []},
+             json_decoder: Phoenix.json_library()
+           )
+  plug :parse_request
 
   plug :normalize_legacy_method
   plug Plug.Session, @session_options
   plug ConvergenceWeb.Router
+
+  defp parse_request(%{path_info: ["mcp"]} = conn, _opts), do: conn
+  defp parse_request(conn, _opts), do: Plug.Parsers.call(conn, @parsers)
 
   defp reject_sync_body(%{path_info: ["api", "v1" | _], method: method} = conn, _opts)
        when method in ["GET", "DELETE"],
@@ -63,6 +68,7 @@ defmodule ConvergenceWeb.Endpoint do
   defp reject_sync_body(conn, _opts), do: conn
 
   defp normalize_legacy_method(%{path_info: ["api", "v1" | _]} = conn, _opts), do: conn
+  defp normalize_legacy_method(%{path_info: ["mcp"]} = conn, _opts), do: conn
 
   defp normalize_legacy_method(conn, _opts) do
     conn |> Plug.MethodOverride.call([]) |> Plug.Head.call([])

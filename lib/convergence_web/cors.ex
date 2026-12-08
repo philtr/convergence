@@ -6,6 +6,8 @@ defmodule ConvergenceWeb.CORS do
 
   def init(opts), do: opts
 
+  def call(%{path_info: ["mcp"]} = conn, _opts), do: conn
+
   def call(conn, _opts) do
     origin = List.first(get_req_header(conn, "origin"))
 

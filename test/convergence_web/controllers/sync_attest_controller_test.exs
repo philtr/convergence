@@ -74,11 +74,26 @@ defmodule ConvergenceWeb.SyncAttestControllerTest do
     assert signed_list |> get("/api/v1/datasets?foo=two") |> json_response(401) ==
              %{"error" => "invalid_assertion"}
 
-    assert %{"datasets" => [%{"kind" => "private"}]} =
+    assert %{"datasets" => [%{"id" => dataset_id, "kind" => "private"}]} =
              signed_list |> get("/api/v1/datasets?foo=one") |> json_response(200)
 
     assert signed_list |> get("/api/v1/datasets?foo=one") |> json_response(401) ==
              %{"error" => "invalid_assertion"}
+
+    grant_target = "/api/v1/datasets/#{dataset_id}/agent-tokens"
+    grant_body = ~s({"name":"Grok Bot","allow_delete":true})
+    grant_request = put_req_header(authorized, "content-type", "application/json")
+
+    assert grant_request |> post(grant_target, grant_body) |> json_response(401) ==
+             %{"error" => "invalid_assertion"}
+
+    assert %{"token" => agent_token, "allow_delete" => true} =
+             grant_request
+             |> signed(key, 4, "POST", grant_target, grant_body, token)
+             |> post(grant_target, grant_body)
+             |> json_response(201)
+
+    assert is_binary(agent_token)
   end
 
   defp signed(conn, {key_id, private_key}, counter, method, target, body, credential) do

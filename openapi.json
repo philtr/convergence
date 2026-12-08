@@ -1175,6 +1175,319 @@
           }
         }
       }
+    },
+    "/api/v1/datasets/{dataset_id}/agent-tokens": {
+      "get": {
+        "summary": "List a dataset’s agent tokens",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTokens"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a read/write agent token",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTokenCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTokenCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/agent-tokens/{token_id}": {
+      "delete": {
+        "summary": "Revoke an agent token",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/agent-tokens/{token_id}/audit": {
+      "get": {
+        "summary": "List agent changes, newest first",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAuditPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "summary": "Call the private agent connector over MCP Streamable HTTP",
+        "security": [
+          {
+            "AgentBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Notification accepted"
+          },
+          "400": {
+            "description": "Invalid MCP request"
+          },
+          "401": {
+            "description": "Missing, expired, or revoked agent token"
+          },
+          "403": {
+            "description": "Unsupported request origin"
+          },
+          "404": {
+            "description": "Sync disabled or method unavailable"
+          },
+          "406": {
+            "description": "Client does not accept a JSON response"
+          },
+          "413": {
+            "description": "Request body exceeds 1 MiB"
+          },
+          "415": {
+            "description": "Expected a JSON body"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1781,12 +2094,181 @@
       "SyncCollection": {
         "type": "string",
         "description": "A nonblank collection name of up to 100 UTF-8 bytes."
+      },
+      "AgentTokenCreate": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Grok Bot"
+          },
+          "expires_in_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "default": 30
+          },
+          "allow_delete": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "AgentTokenMetadata": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "expires_at",
+          "last_used_at",
+          "revoked_at",
+          "allow_delete"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revoked_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "allow_delete": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentTokenCreated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AgentTokenMetadata"
+          },
+          {
+            "type": "object",
+            "required": [
+              "token"
+            ],
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Secret shown in the creation response only."
+              }
+            }
+          }
+        ]
+      },
+      "AgentTokens": {
+        "type": "object",
+        "required": [
+          "tokens"
+        ],
+        "properties": {
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTokenMetadata"
+            }
+          }
+        }
+      },
+      "AgentAuditEntry": {
+        "type": "object",
+        "required": [
+          "grant_id",
+          "grant_name",
+          "mutation_id",
+          "applied_at",
+          "operation",
+          "collection",
+          "record_id",
+          "revision"
+        ],
+        "properties": {
+          "grant_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "grant_name": {
+            "type": "string"
+          },
+          "mutation_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "applied_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "put",
+              "delete"
+            ]
+          },
+          "collection": {
+            "$ref": "#/components/schemas/SyncCollection"
+          },
+          "record_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "AgentAuditPage": {
+        "type": "object",
+        "required": [
+          "entries",
+          "next_cursor",
+          "has_more"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentAuditEntry"
+            }
+          },
+          "next_cursor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "securitySchemes": {
       "SyncBearer": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "AgentBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A dataset-bound agent token created by its owner in the mobile app."
       }
     },
     "parameters": {
