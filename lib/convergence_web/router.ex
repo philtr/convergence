@@ -5,6 +5,55 @@ defmodule ConvergenceWeb.Router do
     plug :accepts, ["json"]
   end
 
+  pipeline :sync do
+    plug ConvergenceWeb.SyncRequest
+  end
+
+  pipeline :sync_session do
+    plug :authenticate_sync
+  end
+
+  pipeline :sync_json do
+    plug :require_sync_json
+  end
+
+  scope "/api/v1/auth", ConvergenceWeb do
+    pipe_through [:api, :sync, :sync_json]
+
+    post "/challenges", SyncAuthController, :challenge, log: false
+    post "/attest", SyncAuthController, :attest, log: false
+    post "/codes", SyncAuthController, :request_code, log: false
+    post "/verify", SyncAuthController, :verify_code, log: false
+    post "/refresh", SyncAuthController, :refresh, log: false
+    post "/revoke", SyncAuthController, :revoke, log: false
+  end
+
+  scope "/api/v1", ConvergenceWeb do
+    pipe_through [:api, :sync, :sync_session]
+
+    get "/datasets", SyncController, :index, log: false
+    get "/datasets/:dataset_id/pull", SyncController, :pull, log: false
+    delete "/datasets/:dataset_id", SyncController, :delete, log: false
+    get "/datasets/:dataset_id/invitations", SyncController, :dataset_invitations, log: false
+    delete "/datasets/:dataset_id/invitations/:invitation_id", SyncController, :revoke, log: false
+    get "/datasets/:dataset_id/members", SyncController, :members, log: false
+    delete "/datasets/:dataset_id/members/:user_id", SyncController, :remove_member, log: false
+    get "/invitations", SyncController, :invitations, log: false
+  end
+
+  scope "/api/v1", ConvergenceWeb do
+    pipe_through [:api, :sync, :sync_json, :sync_session]
+
+    post "/datasets", SyncController, :create, log: false
+    post "/datasets/:dataset_id/push", SyncController, :push, log: false
+    post "/datasets/:dataset_id/invitations", SyncController, :invite, log: false
+    patch "/datasets/:dataset_id/members/:user_id", SyncController, :update_member, log: false
+    post "/invitations/:invitation_id/accept", SyncController, :accept, log: false
+  end
+
+  defp authenticate_sync(conn, opts), do: ConvergenceWeb.SyncRequest.authenticate(conn, opts)
+  defp require_sync_json(conn, opts), do: ConvergenceWeb.SyncRequest.require_json(conn, opts)
+
   scope "/", ConvergenceWeb do
     pipe_through :api
 

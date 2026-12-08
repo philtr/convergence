@@ -6,7 +6,7 @@ defmodule Convergence.DataCase do
   You may define functions here to be used as helpers in
   your tests.
 
-  This project keeps state in memory, so no database setup is required.
+  Each test runs inside its own database transaction.
   """
 
   use ExUnit.CaseTemplate
@@ -18,7 +18,9 @@ defmodule Convergence.DataCase do
     end
   end
 
-  setup _tags do
+  setup tags do
+    owner = Ecto.Adapters.SQL.Sandbox.start_owner!(Convergence.Repo, shared: not tags[:async])
+    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(owner) end)
     :ok
   end
 

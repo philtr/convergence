@@ -1,22 +1,78 @@
 # Convergence
 
-## API docs
+Convergence provides an authenticated sync API for offline-first apps and a separate room API.
 
-- OpenAPI spec: `openapi.json`
+## Local setup
 
-To start your Phoenix server:
+1. Install the toolchain in `.tool-versions` and run `mix setup`.
+2. Create a local PostgreSQL database, set `DATABASE_URL` to its connection URL, and run `mix ecto.migrate`.
+3. Register an app and start the server.
 
-* Run `mix setup` to install and setup dependencies
-* Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server`
+```sh
+mix run -e 'Convergence.Release.register_app("my-app", "My App")'
+mix phx.server
+```
 
-Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
+Open [the local mail preview](http://localhost:4000/dev/mailbox) to read sign-in emails during development. Run `mix precommit` with a PostgreSQL server available. The test database defaults to `ecto://postgres:postgres@localhost/convergence_test`. Set `SYNC_TEST_DATABASE_URL` to use a different **disposable test database**. The test alias creates it and runs migrations.
 
-Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
+## Deploy the sync API
 
-## Learn more
+Set `DATABASE_URL`, `RESEND_API_KEY`, and `SYNC_FROM` on the release. Use a sender address on a domain you have verified in Resend. Set `PHX_HOST`, `CHECK_ORIGINS`, and `SECRET_KEY_BASE` as required by the Phoenix release. Without `DATABASE_URL`, the room API can run by itself and the new sync API returns `404`.
 
-* Official website: https://www.phoenixframework.org/
-* Guides: https://hexdocs.pm/phoenix/overview.html
-* Docs: https://hexdocs.pm/phoenix
-* Forum: https://elixirforum.com/c/phoenix-forum
-* Source: https://github.com/phoenixframework/phoenix
+```sh
+bin/convergence eval 'Convergence.Release.migrate()'
+bin/convergence eval 'Convergence.Release.register_app("my-app", "My App", "ABCDE12345", "com.example.myapp")'
+```
+
+For Apple App Attest, use the App ID prefix and bundle ID from the Apple Developer account. `SYNC_APP_ATTEST` applies to the new sync API.
+
+| Value | Behavior |
+| --- | --- |
+| `off` (default) | Use email sign-in with bearer sessions. The public app ID identifies the app namespace. |
+| `development` | Require Apple sandbox attestation. Use this with a separate development server and database. |
+| `production` | Require Apple production attestation. Use this when your build uses Apple's production App Attest environment. |
+
+When attestation is required, users must sign in with an attested installation. Before enabling it on a deployed app, verify sign-in, refresh, push, and pull on a physical iPhone using the exact ad hoc IPA and install method you intend to distribute.
+
+If you registered an app without an Apple identity, attach it before enabling App Attest.
+
+```sh
+bin/convergence eval 'Convergence.Release.configure_apple_identity("my-app", "ABCDE12345", "com.example.myapp")'
+```
+
+## Mobile integration
+
+See [the OpenAPI spec](openapi.json) for routes, payloads, and responses.
+
+### Sign in
+
+1. If App Attest is enabled, enroll the installation key as described below.
+2. Send the registered `app_id` and the user's `email` to `POST /api/v1/auth/codes`. Keep the returned code request `id`.
+3. Send `app_id`, `id`, and the eight-digit `code` to `POST /api/v1/auth/verify`. Save both returned session tokens in secure device storage.
+4. Send `Authorization: Bearer <access_token>` on sync and sharing requests. Send `{"refresh_token":"…"}` to `POST /api/v1/auth/refresh` to renew the session. Run one refresh at a time and replace both saved tokens together. Send the current refresh token to `POST /api/v1/auth/revoke` when signing out online.
+
+### Enroll and sign requests with App Attest
+
+Request a challenge with `POST /api/v1/auth/challenges` and `{"app_id":"my-app"}`. Challenges are valid for five minutes and can be used once. For enrollment, Base64URL-decode the returned challenge and pass the SHA-256 digest of those bytes as `clientDataHash` to Apple's `attestKey`. Send `app_id`, `challenge`, `key_id`, and `attestation` to `POST /api/v1/auth/attest`. Use Base64URL without padding for the challenge, raw key identifier, and attestation object.
+
+For each sign-in code request or verification, token refresh or revocation, and authorized sync or sharing call, get a fresh challenge. Form the following UTF-8 text by joining six lines with LF characters, with no trailing LF.
+
+```text
+v1
+<challenge as received>
+<HTTP method in uppercase>
+<request path and raw query string, including '?' if a query is present>
+<lowercase hex SHA-256 of the exact request body bytes>
+<lowercase hex SHA-256 of the credential>
+```
+
+Use the empty byte string for an absent body. The credential is the access token for authenticated sync and sharing, the refresh token for refresh or revocation, the email code for code verification, and the empty string when requesting a code. Pass the SHA-256 digest of the six-line text to `generateAssertion`. Send the Base64URL values in `X-App-Attest-Key-ID`, `X-App-Attest-Challenge`, and `X-App-Attest-Assertion`. Serialize signed requests per key. On retry, sign a fresh challenge and keep the same mutation IDs.
+
+### Sync and sharing
+
+- Call `GET /api/v1/datasets` to find the account's private dataset and accessible entity datasets. Use the cursor you last applied to your local data when pulling. Start from zero for a new local copy.
+- Create a shareable dataset by POSTing a client-generated UUID and a root object with `collection`, `record_id`, and `data` to `/api/v1/datasets`. Retry creation with the same UUID and original root object. Create the dataset on the server before pushing its attached records. A record stays in the dataset it was created in.
+- Queue edits locally and push up to 50 at a time. Give each edit a mutation UUID. Use `expected_revision: null` on the first creation of a record. For updates and deletes, use the revision you last pulled or received from an applied mutation. Resolve conflicts in the app, then submit a new mutation UUID using the current revision.
+- Pull changes on launch, reconnect, and periodically in the foreground. Apply each page and save its returned cursor in one local transaction. Continue while `has_more` is true. A deleted record has `deleted: true` and `data: null`.
+- Owners invite people to individual entity datasets by email. Recipients sign in from the app, call `GET /api/v1/invitations`, and accept by POSTing `{}` to the invitation's acceptance endpoint. Viewers can pull, editors can also push, and owners manage access. An owner deletes an entity through the dataset endpoint. Each inviter can send up to 15 invitations per hour per app.
+- Keep local records, cursors, and pending edits separate by app, user, and dataset. On account changes or loss of dataset access, clear the old synced copy and stop submitting its queued writes. Devices learn about access changes the next time they connect.

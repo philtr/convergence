@@ -27,6 +27,51 @@ if cors_origins = System.get_env("CORS_ORIGINS") do
   config :convergence, cors_origins: cors_origins |> String.split(",", trim: true)
 end
 
+app_attest_mode =
+  case System.get_env("SYNC_APP_ATTEST", "off") do
+    "off" -> :off
+    "development" -> :development
+    "production" -> :production
+    _ -> raise "SYNC_APP_ATTEST must be off, development, or production"
+  end
+
+config :convergence, :sync_app_attest, app_attest_mode
+
+if config_env() == :test do
+  config :convergence, sync_enabled: true
+
+  config :convergence, Convergence.Repo,
+    url:
+      System.get_env(
+        "SYNC_TEST_DATABASE_URL",
+        "ecto://postgres:postgres@localhost/convergence_test"
+      ),
+    pool: Ecto.Adapters.SQL.Sandbox,
+    pool_size: 10,
+    log: false
+else
+  if database_url = System.get_env("DATABASE_URL") do
+    config :convergence, sync_enabled: true
+
+    config :convergence, Convergence.Repo,
+      url: database_url,
+      pool_size: String.to_integer(System.get_env("POOL_SIZE", "10")),
+      log: false
+
+    if config_env() == :prod do
+      config :convergence, Convergence.Mailer,
+        adapter: Swoosh.Adapters.Resend,
+        api_key: System.fetch_env!("RESEND_API_KEY")
+
+      config :convergence, :sync_from, System.fetch_env!("SYNC_FROM")
+    end
+  else
+    if app_attest_mode != :off do
+      raise "DATABASE_URL is required when SYNC_APP_ATTEST is enabled"
+    end
+  end
+end
+
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

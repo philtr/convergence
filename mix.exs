@@ -20,7 +20,7 @@ defmodule Convergence.MixProject do
   def application do
     [
       mod: {Convergence.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications: [:logger, :runtime_tools, :crypto, :public_key]
     ]
   end
 
@@ -64,6 +64,7 @@ defmodule Convergence.MixProject do
   defp aliases do
     [
       setup: ["deps.get"],
+      test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end

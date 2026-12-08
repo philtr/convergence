@@ -122,13 +122,1071 @@
           }
         }
       }
+    },
+    "/api/v1/auth/challenges": {
+      "post": {
+        "summary": "Get a one-time App Attest challenge",
+        "tags": [
+          "Sync"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncAppID"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncChallenge"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          },
+          "429": {
+            "$ref": "#/components/responses/SyncRateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/attest": {
+      "post": {
+        "summary": "Enroll an Apple App Attest installation key",
+        "tags": [
+          "Sync"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncAttestation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/codes": {
+      "post": {
+        "summary": "Email a sign-in code",
+        "tags": [
+          "Sync"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncCodeID"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          },
+          "429": {
+            "$ref": "#/components/responses/SyncRateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/SyncEmailUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify": {
+      "post": {
+        "summary": "Verify a sign-in code",
+        "tags": [
+          "Sync"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncCodeVerification"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "summary": "Rotate the session tokens",
+        "tags": [
+          "Sync"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRefreshToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/revoke": {
+      "post": {
+        "summary": "Revoke a session",
+        "tags": [
+          "Sync"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRefreshToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets": {
+      "get": {
+        "summary": "List available datasets",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDatasets"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a dataset with its root record",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncNewDataset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDataset"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/SyncConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}": {
+      "delete": {
+        "summary": "Delete an entity dataset",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/pull": {
+      "get": {
+        "summary": "Pull the current record revisions after a cursor",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/push": {
+      "post": {
+        "summary": "Apply a batch of offline edits",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncPush"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPushResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "409": {
+            "$ref": "#/components/responses/SyncConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      }
+    },
+    "/api/v1/invitations": {
+      "get": {
+        "summary": "Find invitations addressed to the signed-in account",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncInvitations"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/{invitation_id}/accept": {
+      "post": {
+        "summary": "Accept an invitation",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDataset"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "410": {
+            "$ref": "#/components/responses/SyncExpired"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncEmptyBody"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/invitations": {
+      "get": {
+        "summary": "List invitations for an entity",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncInvitations"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Invite a viewer or editor by email",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncInvite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncInvitation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "409": {
+            "$ref": "#/components/responses/SyncConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          },
+          "429": {
+            "$ref": "#/components/responses/SyncRateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/SyncEmailUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/invitations/{invitation_id}": {
+      "delete": {
+        "summary": "Revoke an invitation",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/members": {
+      "get": {
+        "summary": "List members of an entity",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncMembers"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/members/{user_id}": {
+      "patch": {
+        "summary": "Change a member’s role",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRoleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncMember"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "409": {
+            "$ref": "#/components/responses/SyncConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SyncInvalidInput"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a member",
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "409": {
+            "$ref": "#/components/responses/SyncConflict"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
       "RoomRecord": {
         "type": "object",
-        "required": ["room_id", "version", "updated_at", "state"],
+        "required": [
+          "room_id",
+          "version",
+          "updated_at",
+          "state"
+        ],
         "properties": {
           "room_id": {
             "type": "string"
@@ -158,7 +1216,9 @@
       },
       "RoomUpsert": {
         "type": "object",
-        "required": ["state"],
+        "required": [
+          "state"
+        ],
         "properties": {
           "state": {
             "oneOf": [
@@ -181,10 +1241,668 @@
       },
       "Error": {
         "type": "object",
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "properties": {
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "String": {
+        "type": "string"
+      },
+      "UUID": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "Email": {
+        "type": "string",
+        "format": "email"
+      },
+      "Revision": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 1
+      },
+      "Cursor": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 0
+      },
+      "JSONRecord": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "InvitationRole": {
+        "type": "string",
+        "enum": [
+          "viewer",
+          "editor"
+        ]
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "viewer",
+          "editor",
+          "owner"
+        ]
+      },
+      "Boolean": {
+        "type": "boolean"
+      },
+      "SyncSession": {
+        "type": "object",
+        "properties": {
+          "app_id": {
+            "$ref": "#/components/schemas/String"
+          },
+          "user_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "access_token": {
+            "$ref": "#/components/schemas/String"
+          },
+          "refresh_token": {
+            "$ref": "#/components/schemas/String"
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 900
+          }
+        },
+        "required": [
+          "app_id",
+          "user_id",
+          "access_token",
+          "refresh_token",
+          "expires_in"
+        ]
+      },
+      "SyncChallenge": {
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "$ref": "#/components/schemas/String"
+          }
+        },
+        "required": [
+          "challenge"
+        ]
+      },
+      "SyncCodeRequest": {
+        "type": "object",
+        "properties": {
+          "app_id": {
+            "$ref": "#/components/schemas/String"
+          },
+          "email": {
+            "$ref": "#/components/schemas/Email"
+          }
+        },
+        "required": [
+          "app_id",
+          "email"
+        ]
+      },
+      "SyncCodeVerification": {
+        "type": "object",
+        "properties": {
+          "app_id": {
+            "$ref": "#/components/schemas/String"
+          },
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$"
+          }
+        },
+        "required": [
+          "app_id",
+          "id",
+          "code"
+        ]
+      },
+      "SyncCodeID": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "SyncRefreshToken": {
+        "type": "object",
+        "properties": {
+          "refresh_token": {
+            "$ref": "#/components/schemas/String"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ]
+      },
+      "SyncAppID": {
+        "type": "object",
+        "properties": {
+          "app_id": {
+            "$ref": "#/components/schemas/String"
+          }
+        },
+        "required": [
+          "app_id"
+        ]
+      },
+      "SyncAttestation": {
+        "type": "object",
+        "properties": {
+          "app_id": {
+            "$ref": "#/components/schemas/String"
+          },
+          "key_id": {
+            "$ref": "#/components/schemas/String"
+          },
+          "challenge": {
+            "$ref": "#/components/schemas/String"
+          },
+          "attestation": {
+            "$ref": "#/components/schemas/String"
+          }
+        },
+        "required": [
+          "app_id",
+          "key_id",
+          "challenge",
+          "attestation"
+        ]
+      },
+      "SyncRoot": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/SyncCollection"
+          },
+          "record_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "data": {
+            "$ref": "#/components/schemas/JSONRecord"
+          }
+        },
+        "required": [
+          "collection",
+          "record_id",
+          "data"
+        ]
+      },
+      "SyncNewDataset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "root": {
+            "$ref": "#/components/schemas/SyncRoot"
+          }
+        },
+        "required": [
+          "id",
+          "root"
+        ]
+      },
+      "SyncDataset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "private",
+              "entity"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/Cursor"
+          },
+          "root": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "collection": {
+                "$ref": "#/components/schemas/SyncCollection"
+              },
+              "record_id": {
+                "$ref": "#/components/schemas/UUID"
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "role",
+          "cursor",
+          "root"
+        ]
+      },
+      "SyncDatasets": {
+        "type": "object",
+        "properties": {
+          "datasets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncDataset"
+            }
+          }
+        },
+        "required": [
+          "datasets"
+        ]
+      },
+      "SyncRecord": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/SyncCollection"
+          },
+          "record_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "deleted": {
+            "$ref": "#/components/schemas/Boolean"
+          }
+        },
+        "required": [
+          "collection",
+          "record_id",
+          "data",
+          "revision",
+          "deleted"
+        ]
+      },
+      "SyncPage": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRecord"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/Cursor"
+          },
+          "has_more": {
+            "$ref": "#/components/schemas/Boolean"
+          }
+        },
+        "required": [
+          "records",
+          "cursor",
+          "has_more"
+        ]
+      },
+      "SyncMutation": {
+        "type": "object",
+        "properties": {
+          "mutation_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "collection": {
+            "$ref": "#/components/schemas/SyncCollection"
+          },
+          "record_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "put",
+              "delete"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/JSONRecord"
+          }
+        },
+        "required": [
+          "mutation_id",
+          "collection",
+          "record_id",
+          "expected_revision",
+          "operation"
+        ],
+        "description": "Use data for puts only. Expected revision is null for a record with no prior version."
+      },
+      "SyncPush": {
+        "type": "object",
+        "properties": {
+          "mutations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncMutation"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "mutations"
+        ]
+      },
+      "SyncMutationResult": {
+        "type": "object",
+        "properties": {
+          "mutation_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "conflict"
+            ]
+          },
+          "record": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "collection": {
+                "$ref": "#/components/schemas/SyncCollection"
+              },
+              "record_id": {
+                "$ref": "#/components/schemas/UUID"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              },
+              "data": {
+                "type": "object",
+                "additionalProperties": true,
+                "nullable": true
+              },
+              "deleted": {
+                "$ref": "#/components/schemas/Boolean"
+              }
+            }
+          }
+        },
+        "required": [
+          "mutation_id",
+          "status",
+          "record"
+        ]
+      },
+      "SyncPushResult": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncMutationResult"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
+      "SyncInvite": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/InvitationRole"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ]
+      },
+      "SyncInvitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "dataset_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "email": {
+            "$ref": "#/components/schemas/Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/InvitationRole"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "dataset_id",
+          "email",
+          "role",
+          "expires_at"
+        ]
+      },
+      "SyncInvitations": {
+        "type": "object",
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncInvitation"
+            }
+          }
+        },
+        "required": [
+          "invitations"
+        ]
+      },
+      "SyncMember": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "email": {
+            "$ref": "#/components/schemas/Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "role"
+        ]
+      },
+      "SyncMembers": {
+        "type": "object",
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncMember"
+            }
+          }
+        },
+        "required": [
+          "members"
+        ]
+      },
+      "SyncRoleChange": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "SyncEmptyBody": {
+        "type": "object",
+        "maxProperties": 0
+      },
+      "SyncCollection": {
+        "type": "string",
+        "description": "A nonblank collection name of up to 100 UTF-8 bytes."
+      }
+    },
+    "securitySchemes": {
+      "SyncBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "parameters": {
+      "SyncKeyID": {
+        "name": "X-App-Attest-Key-ID",
+        "in": "header",
+        "description": "Required when App Attest is enabled. Use Base64URL without padding.",
+        "schema": {
+          "$ref": "#/components/schemas/String"
+        }
+      },
+      "SyncAssertionChallenge": {
+        "name": "X-App-Attest-Challenge",
+        "in": "header",
+        "description": "Required when App Attest is enabled. Use Base64URL without padding.",
+        "schema": {
+          "$ref": "#/components/schemas/String"
+        }
+      },
+      "SyncAssertion": {
+        "name": "X-App-Attest-Assertion",
+        "in": "header",
+        "description": "Required when App Attest is enabled. Use Base64URL without padding.",
+        "schema": {
+          "$ref": "#/components/schemas/String"
+        }
+      }
+    },
+    "responses": {
+      "SyncUnavailable": {
+        "description": "Unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncUnsupportedMediaType": {
+        "description": "Expected a JSON body",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncInvalidInput": {
+        "description": "Invalid input",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncRateLimited": {
+        "description": "Request rate exceeded",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncUnauthorized": {
+        "description": "Session, code, or app proof invalid",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncEmailUnavailable": {
+        "description": "Email delivery failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncConflict": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncForbidden": {
+        "description": "Role does not allow this action",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SyncExpired": {
+        "description": "Invitation expired",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
           }
         }
       }

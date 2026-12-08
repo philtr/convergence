@@ -18,10 +18,25 @@ defmodule Convergence.Application do
       ConvergenceWeb.Endpoint
     ]
 
+    children =
+      if Application.fetch_env!(:convergence, :sync_enabled) do
+        [Convergence.Repo | sync_workers()] ++ children
+      else
+        children
+      end
+
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Convergence.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  defp sync_workers do
+    if Application.get_env(:convergence, :sync_maintenance, true) do
+      [Convergence.Sync.Maintenance]
+    else
+      []
+    end
   end
 
   # Tell Phoenix to update the endpoint configuration

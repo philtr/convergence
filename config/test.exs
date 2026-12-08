@@ -8,6 +8,7 @@ config :convergence, ConvergenceWeb.Endpoint,
   server: false
 
 config :convergence, heartbeat_ms: 10
+config :convergence, sync_maintenance: false
 
 # In test we don't send emails
 config :convergence, Convergence.Mailer, adapter: Swoosh.Adapters.Test

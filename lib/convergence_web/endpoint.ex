@@ -44,14 +44,27 @@ defmodule ConvergenceWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
   plug ConvergenceWeb.CORS
+  plug :reject_sync_body
 
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
+    body_reader: {ConvergenceWeb.SyncRequest, :read_body, []},
     json_decoder: Phoenix.json_library()
 
-  plug Plug.MethodOverride
-  plug Plug.Head
+  plug :normalize_legacy_method
   plug Plug.Session, @session_options
   plug ConvergenceWeb.Router
+
+  defp reject_sync_body(%{path_info: ["api", "v1" | _], method: method} = conn, _opts)
+       when method in ["GET", "DELETE"],
+       do: ConvergenceWeb.SyncRequest.require_empty_body(conn)
+
+  defp reject_sync_body(conn, _opts), do: conn
+
+  defp normalize_legacy_method(%{path_info: ["api", "v1" | _]} = conn, _opts), do: conn
+
+  defp normalize_legacy_method(conn, _opts) do
+    conn |> Plug.MethodOverride.call([]) |> Plug.Head.call([])
+  end
 end

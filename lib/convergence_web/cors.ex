@@ -16,9 +16,11 @@ defmodule ConvergenceWeb.CORS do
         |> put_resp_header("vary", "Origin")
 
       if conn.method == "OPTIONS" do
+        {methods, headers} = preflight(conn.path_info)
+
         conn
-        |> put_resp_header("access-control-allow-methods", @methods)
-        |> put_resp_header("access-control-allow-headers", @headers)
+        |> put_resp_header("access-control-allow-methods", methods)
+        |> put_resp_header("access-control-allow-headers", headers)
         |> send_resp(204, "")
         |> halt()
       else
@@ -28,6 +30,13 @@ defmodule ConvergenceWeb.CORS do
       conn
     end
   end
+
+  defp preflight(["api", "v1" | _]) do
+    {"GET,POST,PATCH,DELETE,OPTIONS",
+     @headers <> ",x-app-attest-key-id,x-app-attest-challenge,x-app-attest-assertion"}
+  end
+
+  defp preflight(_path), do: {@methods, @headers}
 
   defp allowed_origin?(origin) do
     origins = Application.get_env(:convergence, :cors_origins, [])

@@ -8,7 +8,10 @@
 import Config
 
 config :convergence,
-  ecto_repos: [],
+  ecto_repos: [Convergence.Repo],
+  sync_enabled: false,
+  sync_app_attest: :off,
+  sync_from: "sync@example.com",
   generators: [timestamp_type: :utc_datetime],
   max_state_bytes: 32_768,
   cors_origins: []
@@ -40,6 +43,19 @@ config :logger, :default_formatter,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
+
+config :phoenix, :filter_parameters, [
+  "password",
+  "secret",
+  "email",
+  "code",
+  "token",
+  "data",
+  "attestation",
+  "assertion",
+  "challenge",
+  "key_id"
+]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
