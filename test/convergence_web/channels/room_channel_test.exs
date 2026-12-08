@@ -1,5 +1,7 @@
 defmodule ConvergenceWeb.RoomChannelTest do
-  use ConvergenceWeb.ChannelCase, async: true
+  use ConvergenceWeb.ChannelCase, async: false
+
+  import ExUnit.CaptureLog
 
   alias Convergence.RoomRegistry
 
@@ -54,5 +56,46 @@ defmodule ConvergenceWeb.RoomChannelTest do
 
     assert_push "state", payload
     assert (payload["state"] || payload[:state]) == %{"count" => 2}
+  end
+
+  test "logs channel joins" do
+    room_id = room_id()
+
+    socket = socket(ConvergenceWeb.SyncSocket, "user", %{})
+
+    log =
+      capture_log([level: :info], fn ->
+        {:ok, _socket} = ConvergenceWeb.RoomChannel.join("room:#{room_id}", %{}, socket)
+      end)
+
+    assert log =~ "channel.joined"
+  end
+
+  test "logs state updates" do
+    room_id = room_id()
+
+    socket =
+      socket(ConvergenceWeb.SyncSocket, "user", %{})
+      |> Phoenix.Socket.assign(:room_id, room_id)
+
+    log =
+      capture_log([level: :info], fn ->
+        {:reply, {:ok, _payload}, _socket} =
+          ConvergenceWeb.RoomChannel.handle_in(
+            "state:update",
+            %{"state" => %{"count" => 2}},
+            socket
+          )
+      end)
+
+    assert log =~ "channel.state_update"
+  end
+
+  setup do
+    previous_level = Logger.level()
+    Logger.configure(level: :info)
+
+    on_exit(fn -> Logger.configure(level: previous_level) end)
+    :ok
   end
 end
