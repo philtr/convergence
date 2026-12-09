@@ -65,6 +65,17 @@ defmodule ConvergenceWeb.SyncController do
   defp reply(conn, result, status \\ 200)
   defp reply(conn, {:ok, _}, 204), do: send_resp(conn, 204, "")
   defp reply(conn, {:ok, payload}, status), do: conn |> put_status(status) |> json(payload)
+
+  defp reply(conn, {:error, {:schema_upgrade_required, versions}}, _status) do
+    payload =
+      Map.merge(versions, %{
+        error: "schema_upgrade_required",
+        message: "Update this app to keep syncing this dataset."
+      })
+
+    conn |> put_status(:conflict) |> json(payload)
+  end
+
   defp reply(conn, {:error, reason}, _status), do: SyncRequest.error(conn, reason)
 
   defp scope(conn), do: conn.assigns.sync_scope

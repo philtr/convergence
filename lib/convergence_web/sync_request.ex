@@ -140,7 +140,13 @@ defmodule ConvergenceWeb.SyncRequest do
        do: 401
 
   defp status(reason)
-       when reason in [:idempotency_conflict, :dataset_exists, :last_owner, :invitation_exists],
+       when reason in [
+              :idempotency_conflict,
+              :dataset_exists,
+              :last_owner,
+              :invitation_exists,
+              :schema_version_conflict
+            ],
        do: 409
 
   defp status(:invitation_expired), do: 410

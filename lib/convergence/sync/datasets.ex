@@ -16,7 +16,9 @@ defmodule Convergence.Sync.Datasets do
     Invitation,
     Membership,
     MutationReceipt,
-    Record
+    Record,
+    SchemaManifest,
+    SchemaManifests
   }
 
   alias Convergence.Sync.Auth.User
@@ -37,12 +39,17 @@ defmodule Convergence.Sync.Datasets do
           from d in Dataset,
             join: m in Membership,
             on: m.dataset_key == d.key and m.user_id == ^scope.user_id,
+            left_join: s in SchemaManifest,
+            on: s.dataset_key == d.key,
             where: d.app_id == ^scope.app_id and is_nil(d.archived_at),
             order_by: [desc_nulls_last: d.private_owner_id, asc: d.id],
-            select: {d, m.role}
+            select: {d, m.role, s.version, s.minimum_client_schema_version}
         )
 
-      {:ok, Enum.map(datasets, fn {dataset, role} -> dataset_json(dataset, role) end)}
+      {:ok,
+       Enum.map(datasets, fn {dataset, role, version, minimum} ->
+         dataset |> dataset_json(role) |> put_schema_metadata(version, minimum)
+       end)}
     end)
   end
 
@@ -82,18 +89,24 @@ defmodule Convergence.Sync.Datasets do
   def create(_scope, _params), do: {:error, :invalid_request}
 
   def pull(scope, id, params) do
-    with {:ok, cursor, limit} <- validate_pull(params) do
+    with {:ok, cursor, limit} <- validate_pull(params),
+         {:ok, client_version} <- validate_client_schema_version(params, :query) do
       with_dataset(scope, id, @roles, :read, fn dataset, _role ->
-        pull_records(dataset, cursor, limit)
+        with :ok <- SchemaManifests.require_client_version(dataset, client_version) do
+          pull_records(dataset, cursor, limit)
+        end
       end)
     end
   end
 
   def push(scope, id, params) do
-    with {:ok, mutations} <- validate_mutations(params) do
+    with {:ok, mutations} <- validate_mutations(params),
+         {:ok, client_version} <- validate_client_schema_version(params, :body) do
       with_dataset(scope, id, ~w(owner editor), :write, fn dataset, _role ->
-        receipt_scope = {MutationReceipt, [dataset_key: dataset.key, user_id: scope.user_id]}
-        apply_mutations(dataset, receipt_scope, mutations)
+        with :ok <- SchemaManifests.require_client_version(dataset, client_version) do
+          receipt_scope = {MutationReceipt, [dataset_key: dataset.key, user_id: scope.user_id]}
+          apply_mutations(dataset, receipt_scope, mutations)
+        end
       end)
     end
   end
@@ -124,7 +137,14 @@ defmodule Convergence.Sync.Datasets do
   def push_agent_records(dataset, grant, params) do
     with {:ok, mutations} <- validate_mutations(params) do
       if grant.allow_delete or not Enum.any?(mutations, & &1.deleted) do
-        apply_mutations(dataset, {AgentMutationReceipt, [grant_id: grant.id]}, mutations)
+        manifest = SchemaManifests.for_dataset(dataset)
+
+        apply_mutations(
+          dataset,
+          {AgentMutationReceipt, [grant_id: grant.id]},
+          mutations,
+          manifest
+        )
       else
         {:error, :forbidden}
       end
@@ -351,6 +371,19 @@ defmodule Convergence.Sync.Datasets do
 
   defp validate_pull(_params), do: {:error, :invalid_request}
 
+  defp validate_client_schema_version(params, source) do
+    case Map.fetch(params, "client_schema_version") do
+      :error ->
+        {:ok, nil}
+
+      {:ok, version} when source == :query or is_integer(version) ->
+        counter(version, 1, @max_counter)
+
+      _ ->
+        {:error, :invalid_request}
+    end
+  end
+
   defp pull_records(dataset, cursor, limit) do
     records =
       Repo.all(
@@ -371,12 +404,12 @@ defmodule Convergence.Sync.Datasets do
      }}
   end
 
-  defp apply_mutations(dataset, receipt_scope, mutations) do
+  defp apply_mutations(dataset, receipt_scope, mutations, manifest \\ nil) do
     initial = {:ok, [], dataset.cursor}
 
     result =
       Enum.reduce_while(mutations, initial, fn mutation, {:ok, results, cursor} ->
-        case apply_mutation(dataset, receipt_scope, mutation, cursor) do
+        case apply_mutation(dataset, receipt_scope, mutation, cursor, manifest) do
           {:ok, result, cursor} -> {:cont, {:ok, [result | results], cursor}}
           {:error, _} = error -> {:halt, error}
         end
@@ -388,7 +421,7 @@ defmodule Convergence.Sync.Datasets do
     end
   end
 
-  defp apply_mutation(dataset, {receipt, scope}, mutation, cursor) do
+  defp apply_mutation(dataset, {receipt, scope}, mutation, cursor, manifest) do
     key = [mutation_id: mutation.mutation_id] ++ scope
     request_hash = payload_hash(mutation)
 
@@ -397,7 +430,7 @@ defmodule Convergence.Sync.Datasets do
         {:ok, result, cursor}
 
       nil ->
-        with {:ok, result, cursor} <- apply_new_mutation(dataset, mutation, cursor) do
+        with {:ok, result, cursor} <- apply_new_mutation(dataset, mutation, cursor, manifest) do
           attrs = key ++ [request_hash: request_hash, result: result]
           insert_receipt(receipt, attrs, result, mutation)
           {:ok, result, cursor}
@@ -429,7 +462,7 @@ defmodule Convergence.Sync.Datasets do
     Repo.insert!(struct!(receipt, attrs))
   end
 
-  defp apply_new_mutation(dataset, mutation, cursor) do
+  defp apply_new_mutation(dataset, mutation, cursor, manifest) do
     if mutation.deleted and mutation.collection == dataset.root_collection and
          mutation.record_id == dataset.root_record_id do
       {:error, :invalid_request}
@@ -441,23 +474,25 @@ defmodule Convergence.Sync.Datasets do
           record_id: mutation.record_id
         )
 
-      {status, record, cursor} =
-        if record_cursor(record, nil) == mutation.expected_revision and
-             (record != nil or !mutation.deleted) do
-          cursor = cursor + 1
-          {"applied", write_record(dataset.key, mutation, cursor), cursor}
-        else
-          {"conflict", record, cursor}
+      if record_cursor(record, nil) == mutation.expected_revision and
+           (record != nil or !mutation.deleted) do
+        with :ok <- SchemaManifests.validate_write(manifest, mutation, record) do
+          revision = cursor + 1
+          record = write_record(dataset.key, mutation, revision)
+          {:ok, mutation_result(mutation, "applied", record), revision}
         end
-
-      result = %{
-        "mutation_id" => mutation.mutation_id,
-        "status" => status,
-        "record" => record_json(record)
-      }
-
-      {:ok, result, cursor}
+      else
+        {:ok, mutation_result(mutation, "conflict", record), cursor}
+      end
     end
+  end
+
+  defp mutation_result(mutation, status, record) do
+    %{
+      "mutation_id" => mutation.mutation_id,
+      "status" => status,
+      "record" => record_json(record)
+    }
   end
 
   defp write_record(dataset_key, attrs, revision) do
@@ -525,11 +560,8 @@ defmodule Convergence.Sync.Datasets do
 
   defp validate_put(_params), do: {:error, :invalid_request}
 
-  defp validate_record_key(%{"collection" => collection, "record_id" => id})
-       when is_binary(collection) and byte_size(collection) in 1..100 do
-    with true <-
-           String.valid?(collection) and String.trim(collection) != "" and
-             not String.contains?(collection, <<0>>),
+  defp validate_record_key(%{"collection" => collection, "record_id" => id}) do
+    with true <- valid_collection_name?(collection),
          {:ok, id} <- uuid(id) do
       {:ok, %{collection: collection, record_id: id}}
     else
@@ -538,6 +570,15 @@ defmodule Convergence.Sync.Datasets do
   end
 
   defp validate_record_key(_params), do: {:error, :invalid_request}
+
+  @doc false
+  def valid_collection_name?(collection)
+      when is_binary(collection) and byte_size(collection) in 1..100 do
+    String.valid?(collection) and String.trim(collection) != "" and
+      not String.contains?(collection, <<0>>)
+  end
+
+  def valid_collection_name?(_collection), do: false
 
   defp create_invitation(scope, dataset, email, role) do
     already_member? =
@@ -641,6 +682,13 @@ defmodule Convergence.Sync.Datasets do
       "role" => role,
       "root" => root_json(dataset)
     }
+  end
+
+  defp put_schema_metadata(json, nil, nil), do: json
+  defp put_schema_metadata(json, version, nil), do: Map.put(json, "schema_version", version)
+
+  defp put_schema_metadata(json, version, minimum) do
+    Map.merge(json, %{"schema_version" => version, "minimum_client_schema_version" => minimum})
   end
 
   defp root_json(%Dataset{private_owner_id: nil} = dataset),

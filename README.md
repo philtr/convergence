@@ -89,3 +89,57 @@ The mobile app creates tokens from a dataset's sharing screen. A dataset owner c
 Grok calls `list_records`, `get_record`, and `put_record`. The token also enables `delete_record` if deletion was selected in the app. The server selects the dataset from the token. Record writes require a mutation UUID and an expected revision. Use a null expected revision to create a record. On a revision conflict, inspect the returned current record before retrying with a new mutation UUID. When retrying a request whose outcome is unknown, reuse its original mutation UUID and payload.
 
 The MCP endpoint uses Streamable HTTP and requires the token for discovery and tool calls. List calls return up to 25 records per page, and each token can make up to 120 tool calls per minute. To keep the endpoint off the public internet, make it reachable through a private network that your hosted Grok Bot can join. [Grok Bot private networking](https://docs.grok.com/grok-bot/private-networks)
+
+### Publish a schema for agents
+
+Keep a versioned manifest in the mobile app alongside its data model. During sync setup, a dataset owner can publish it with `PUT /api/v1/datasets/{dataset_id}/schema`. Use the same signed mobile session as for other dataset settings. The endpoint accepts the manifest directly and returns `{"manifest": ...}`. Use `GET` on the same path to read it. A dataset without a published schema returns `{"manifest":null}`.
+
+```json
+{
+  "version": 1,
+  "collections": {
+    "tasks": {
+      "description": "Tasks attached to this dataset.",
+      "relationship": "Each task belongs to the dataset's root record.",
+      "schema": {
+        "type": "object",
+        "required": ["title", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "title": {"type": "string", "description": "Short task name.", "minLength": 1},
+          "status": {"type": "string", "enum": ["open", "done"]},
+          "created_by": {"type": "string", "readOnly": true}
+        }
+      },
+      "example": {"title": "Water the plants", "status": "open"}
+    }
+  }
+}
+```
+
+Publish a higher integer version when the manifest changes. Resending the same version and contents is safe. An older version or different contents at the same version gets a `409 schema_version_conflict`. The manifest can contain up to 50 collections and 64 KiB of JSON. Use synthetic data for examples.
+
+If your bundled manifest is older than the server's, leave the newer manifest in place. Fetch the current version after a publication conflict. Only introduce optional fields if older apps can ignore them on reads and preserve them on writes. A mobile put replaces the whole record, so an older client that drops unknown fields can erase them.
+
+The validator supports a subset of JSON Schema. Use `type` with a single JSON type or an array of types, plus `properties`, `required`, boolean `additionalProperties`, `items`, `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `title`, and `description`. Use `readOnly` on direct properties of the collection's root object. Unsupported keywords are rejected at publication. [JSON Schema validation keywords](https://json-schema.org/draft/2020-12/json-schema-validation)
+
+Grok can call `describe_schema` with no arguments for the whole manifest or with `{"collection":"tasks"}` for one collection. After publication, agent puts must target a listed collection and pass validation. A `put_record` replaces the whole payload, so the agent must include any existing read-only fields with their original values. Agents cannot set those fields on new records. If a write fails validation, the tool returns `schema_validation_failed` with a JSON Pointer and a code. Mobile writes still use their existing validation rules. Agent delete permission still comes from the token.
+
+### Require an update for a breaking change
+
+Publish the new manifest with `minimum_client_schema_version` set to the oldest schema version that can safely sync. This value cannot exceed the published manifest version. The minimum stays in effect when a later manifest omits it and can only increase. Without a minimum, apps can sync as before.
+
+Have each mobile app send its **bundled** schema version as `client_schema_version` in the pull query and as an integer in the push body. The dataset list includes `schema_version` for published manifests and `minimum_client_schema_version` when set. The app can use those fields to show an update prompt before attempting to sync.
+
+If the app sends a version below the minimum or leaves it out, pull and push return HTTP `409` with:
+
+```json
+{
+  "error": "schema_upgrade_required",
+  "message": "Update this app to keep syncing this dataset.",
+  "schema_version": 3,
+  "minimum_client_schema_version": 3
+}
+```
+
+Pause sync for that dataset, keep its cursor and pending edits, and prompt the user to update. After updating, migrate any local records and pending edits as needed before retrying. Set the reported version from the app's actual data model. Publishing a manifest does not migrate stored records or queued edits. Clients that predate this error will still be blocked and may show their generic sync error.

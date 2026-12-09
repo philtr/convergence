@@ -600,6 +600,16 @@
           },
           {
             "$ref": "#/components/parameters/SyncAssertion"
+          },
+          {
+            "name": "client_schema_version",
+            "in": "query",
+            "description": "Version supported by the mobile app's data model. Required when the dataset has a minimum.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -618,6 +628,22 @@
           },
           "404": {
             "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "409": {
+            "description": "The mobile app must upgrade before syncing this dataset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaUpgradeRequired"
+                },
+                "example": {
+                  "error": "schema_upgrade_required",
+                  "message": "Update this app to keep syncing this dataset.",
+                  "schema_version": 3,
+                  "minimum_client_schema_version": 3
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/SyncInvalidInput"
@@ -686,7 +712,36 @@
             "$ref": "#/components/responses/SyncUnavailable"
           },
           "409": {
-            "$ref": "#/components/responses/SyncConflict"
+            "description": "The mobile app must upgrade, or its mutation UUID conflicts with a previous request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SchemaUpgradeRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "examples": {
+                  "upgrade_required": {
+                    "value": {
+                      "error": "schema_upgrade_required",
+                      "message": "Update this app to keep syncing this dataset.",
+                      "schema_version": 3,
+                      "minimum_client_schema_version": 3
+                    }
+                  },
+                  "idempotency_conflict": {
+                    "value": {
+                      "error": "idempotency_conflict"
+                    }
+                  }
+                }
+              }
+            }
           },
           "415": {
             "$ref": "#/components/responses/SyncUnsupportedMediaType"
@@ -1488,6 +1543,136 @@
           }
         }
       }
+    },
+    "/api/v1/datasets/{dataset_id}/schema": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "summary": "Read the dataset schema manifest",
+        "responses": {
+          "200": {
+            "description": "Dataset schema manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetSchemaResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Sync"
+        ],
+        "security": [
+          {
+            "SyncBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SyncKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertionChallenge"
+          },
+          {
+            "$ref": "#/components/parameters/SyncAssertion"
+          }
+        ],
+        "summary": "Publish a versioned schema manifest",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetSchemaManifest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dataset schema manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetSchemaResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SyncUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SyncForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SyncUnavailable"
+          },
+          "409": {
+            "$ref": "#/components/responses/SyncConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/SyncUnsupportedMediaType"
+          },
+          "422": {
+            "description": "Invalid manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaManifestError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1800,6 +1985,18 @@
                 "$ref": "#/components/schemas/UUID"
               }
             }
+          },
+          "schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Current published manifest version, when present in a dataset listing."
+          },
+          "minimum_client_schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Oldest mobile schema version allowed to sync, when set."
           }
         },
         "required": [
@@ -1923,6 +2120,12 @@
             },
             "minItems": 1,
             "maxItems": 50
+          },
+          "client_schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Version supported by the mobile app's data model. Required when the dataset has a minimum."
           }
         },
         "required": [
@@ -2256,6 +2459,141 @@
           },
           "has_more": {
             "type": "boolean"
+          }
+        }
+      },
+      "SchemaCollection": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "relationship": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "object",
+            "description": "Supported JSON Schema subset for the collection's record data."
+          },
+          "example": {
+            "$ref": "#/components/schemas/JSONRecord"
+          }
+        },
+        "required": [
+          "description",
+          "schema"
+        ],
+        "additionalProperties": false
+      },
+      "DatasetSchemaManifest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "collections": {
+            "type": "object",
+            "maxProperties": 50,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SchemaCollection"
+            }
+          },
+          "minimum_client_schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Oldest mobile schema version allowed to sync. Omission preserves the existing minimum when one is set."
+          }
+        },
+        "required": [
+          "version",
+          "collections"
+        ],
+        "additionalProperties": false
+      },
+      "DatasetSchemaResponse": {
+        "type": "object",
+        "properties": {
+          "manifest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasetSchemaManifest"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "manifest"
+        ]
+      },
+      "SchemaManifestError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalid_manifest"
+            ]
+          },
+          "details": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "JSON Pointer to the failing part of the manifest."
+              },
+              "code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "code"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "details"
+        ]
+      },
+      "SchemaUpgradeRequired": {
+        "type": "object",
+        "required": [
+          "error",
+          "message",
+          "schema_version",
+          "minimum_client_schema_version"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "schema_upgrade_required"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Update this app to keep syncing this dataset."
+          },
+          "schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "minimum_client_schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
           }
         }
       }

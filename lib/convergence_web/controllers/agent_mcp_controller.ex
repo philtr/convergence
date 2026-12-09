@@ -300,6 +300,15 @@ defmodule ConvergenceWeb.AgentMcpController do
       {:error, :unauthorized} ->
         http_error(conn, :unauthorized)
 
+      {:error, {:schema_validation_failed, details}} ->
+        data = %{
+          error: "schema_validation_failed",
+          message: "Use describe_schema to check the collection's requirements.",
+          details: details
+        }
+
+        result(conn, version, id, tool_result(data, true))
+
       {:error, reason} ->
         data = %{error: reason, message: tool_error_message(reason)}
         result(conn, version, id, tool_result(data, true))
@@ -307,7 +316,10 @@ defmodule ConvergenceWeb.AgentMcpController do
   end
 
   defp tool_error_message(:invalid_request), do: "Check the tool's arguments and try again."
-  defp tool_error_message(:not_found), do: "The record was not found in this dataset."
+
+  defp tool_error_message(:not_found),
+    do: "The record or collection was not found in this dataset."
+
   defp tool_error_message(:forbidden), do: "This grant does not allow that operation."
   defp tool_error_message(:rate_limited), do: "Too many requests. Wait and try again."
 

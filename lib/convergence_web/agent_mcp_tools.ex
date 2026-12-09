@@ -28,6 +28,13 @@ defmodule ConvergenceWeb.AgentMcpTools do
   def definitions(grant) do
     tools = [
       tool(
+        "describe_schema",
+        "Read the dataset's published schema before writing records. Optionally select one collection.",
+        %{"collection" => @record_key["collection"]},
+        [],
+        @read_annotations
+      ),
+      tool(
         "list_records",
         "List current records and deletion markers by revision. Pass the returned cursor to continue.",
         %{
@@ -46,7 +53,7 @@ defmodule ConvergenceWeb.AgentMcpTools do
       ),
       tool(
         "put_record",
-        "Create a record or replace its data at the expected revision.",
+        "Create a record or replace its data at the expected revision. Use describe_schema first to check required and read-only fields.",
         Map.put(@mutation_fields, "data", %{type: "object"}),
         ~w(collection record_id mutation_id expected_revision data),
         @write_annotations
@@ -67,6 +74,15 @@ defmodule ConvergenceWeb.AgentMcpTools do
     else
       tools
     end
+  end
+
+  def call(grant, "describe_schema", args) when map_size(args) == 0 do
+    AgentGrants.describe_schema(grant, nil)
+  end
+
+  def call(grant, "describe_schema", %{"collection" => collection} = args)
+      when map_size(args) == 1 and is_binary(collection) do
+    AgentGrants.describe_schema(grant, collection)
   end
 
   def call(grant, "list_records", args) do
@@ -112,8 +128,9 @@ defmodule ConvergenceWeb.AgentMcpTools do
       when map_size(args) == 4,
       do: push(grant, args, "delete")
 
-  def call(_grant, name, _args) when name in ~w(get_record put_record delete_record),
-    do: {:error, :invalid_request}
+  def call(_grant, name, _args)
+      when name in ~w(describe_schema get_record put_record delete_record),
+      do: {:error, :invalid_request}
 
   def call(_grant, _name, _args), do: {:error, :unknown_tool}
 

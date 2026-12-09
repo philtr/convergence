@@ -33,6 +33,7 @@ defmodule ConvergenceWeb.Router do
 
     get "/datasets", SyncController, :index, log: false
     get "/datasets/:dataset_id/pull", SyncController, :pull, log: false
+    get "/datasets/:dataset_id/schema", SyncSchemaController, :show, log: false
     delete "/datasets/:dataset_id", SyncController, :delete, log: false
     get "/datasets/:dataset_id/invitations", SyncController, :dataset_invitations, log: false
     delete "/datasets/:dataset_id/invitations/:invitation_id", SyncController, :revoke, log: false
@@ -54,6 +55,7 @@ defmodule ConvergenceWeb.Router do
 
     post "/datasets", SyncController, :create, log: false
     post "/datasets/:dataset_id/push", SyncController, :push, log: false
+    put "/datasets/:dataset_id/schema", SyncSchemaController, :publish, log: false
     post "/datasets/:dataset_id/invitations", SyncController, :invite, log: false
     patch "/datasets/:dataset_id/members/:user_id", SyncController, :update_member, log: false
     post "/invitations/:invitation_id/accept", SyncController, :accept, log: false

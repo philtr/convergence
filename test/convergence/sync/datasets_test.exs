@@ -2,7 +2,7 @@ defmodule Convergence.Sync.DatasetsTest do
   use Convergence.DataCase, async: true
 
   alias Convergence.Repo
-  alias Convergence.Sync.{Datasets, Invitation}
+  alias Convergence.Sync.{Datasets, Invitation, SchemaManifests}
   alias Convergence.Sync.Auth.{App, User}
 
   setup do
@@ -118,6 +118,91 @@ defmodule Convergence.Sync.DatasetsTest do
     assert {:error, :invalid_request} = push(owner, dataset_id, [])
     assert {:error, :invalid_request} = push(owner, dataset_id, List.duplicate(valid, 51))
     assert {:error, :invalid_request} = Datasets.pull(owner, dataset_id, %{"limit" => "501"})
+  end
+
+  test "lists schema versions for accessible datasets and gates mobile sync by dataset", %{
+    owner: owner,
+    guest: guest
+  } do
+    {gated_id, root_id} = entity(owner)
+    {legacy_id, _} = entity(owner)
+    pending = mutation("notes", Ecto.UUID.generate(), nil, "put", %{})
+    original = mutation("notes", Ecto.UUID.generate(), nil, "put", %{})
+    assert {:ok, saved} = push(owner, gated_id, [original])
+
+    assert {:ok, _} =
+             SchemaManifests.publish(owner, gated_id, %{
+               "version" => 3,
+               "minimum_client_schema_version" => 2,
+               "collections" => %{}
+             })
+
+    assert {:ok, _} =
+             SchemaManifests.publish(owner, legacy_id, %{"version" => 7, "collections" => %{}})
+
+    assert {:ok, [private | shared]} = Datasets.list(owner)
+    refute Map.has_key?(private, "schema_version")
+    refute Map.has_key?(private, "minimum_client_schema_version")
+    by_id = Map.new(shared, &{&1["id"], &1})
+    assert %{"schema_version" => 3, "minimum_client_schema_version" => 2} = by_id[gated_id]
+    assert %{"schema_version" => 7} = by_id[legacy_id]
+    refute Map.has_key?(by_id[legacy_id], "minimum_client_schema_version")
+
+    assert {:ok, [%{"kind" => "private"}]} = Datasets.list(guest)
+    assert {:error, :not_found} = Datasets.pull(guest, gated_id, %{})
+    assert {:error, :not_found} = push(guest, gated_id, [pending])
+
+    assert {:ok, %{"id" => invitation_id}} =
+             Datasets.invite(owner, gated_id, %{"email" => guest.email, "role" => "viewer"})
+
+    assert {:ok, _} = Datasets.accept(guest, invitation_id)
+
+    assert {:ok, [_, %{"id" => ^gated_id, "schema_version" => 3}]} = Datasets.list(guest)
+    assert {:error, :forbidden} = push(guest, gated_id, [pending])
+
+    error =
+      {:error, {:schema_upgrade_required, %{schema_version: 3, minimum_client_schema_version: 2}}}
+
+    assert ^error = Datasets.pull(owner, gated_id, %{})
+    assert ^error = Datasets.pull(guest, gated_id, %{"client_schema_version" => "1"})
+    assert ^error = push(owner, gated_id, [original])
+
+    assert ^error =
+             Datasets.push(owner, gated_id, %{
+               "client_schema_version" => 1,
+               "mutations" => [pending]
+             })
+
+    assert {:ok, %{"cursor" => 2, "records" => [%{"record_id" => ^root_id}, _]}} =
+             Datasets.pull(guest, gated_id, %{"client_schema_version" => "2"})
+
+    assert {:ok, ^saved} =
+             Datasets.push(owner, gated_id, %{
+               "client_schema_version" => 2,
+               "mutations" => [original]
+             })
+
+    assert {:ok, %{"results" => [%{"status" => "applied", "record" => %{"revision" => 3}}]}} =
+             Datasets.push(owner, gated_id, %{
+               "client_schema_version" => 4,
+               "mutations" => [%{pending | "data" => %{"sent_after_upgrade" => true}}]
+             })
+
+    assert {:ok, _} = Datasets.pull(owner, legacy_id, %{})
+    assert {:ok, _} = push(owner, legacy_id, [pending])
+
+    for version <- [nil, "", "2.0", "0", "9223372036854775808", 0] do
+      assert {:error, :invalid_request} =
+               Datasets.pull(owner, legacy_id, %{"client_schema_version" => version})
+    end
+
+    for version <- [nil, "2", 2.0, 0, 9_223_372_036_854_775_808] do
+      assert {:error, :invalid_request} =
+               Datasets.push(owner, legacy_id, %{
+                 "client_schema_version" => version,
+                 "mutations" => [pending]
+               })
+    end
   end
 
   test "only the invited account can accept and the last owner cannot leave", %{

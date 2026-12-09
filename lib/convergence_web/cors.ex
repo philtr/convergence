@@ -34,7 +34,7 @@ defmodule ConvergenceWeb.CORS do
   end
 
   defp preflight(["api", "v1" | _]) do
-    {"GET,POST,PATCH,DELETE,OPTIONS",
+    {"GET,POST,PUT,PATCH,DELETE,OPTIONS",
      @headers <> ",x-app-attest-key-id,x-app-attest-challenge,x-app-attest-assertion"}
   end
 

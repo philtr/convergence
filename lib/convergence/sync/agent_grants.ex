@@ -6,7 +6,15 @@ defmodule Convergence.Sync.AgentGrants do
   import Ecto.Query
 
   alias Convergence.Repo
-  alias Convergence.Sync.{AgentGrant, AgentMutationReceipt, Dataset, Datasets, Membership}
+
+  alias Convergence.Sync.{
+    AgentGrant,
+    AgentMutationReceipt,
+    Dataset,
+    Datasets,
+    Membership,
+    SchemaManifests
+  }
 
   @token_prefix "cv_agent_"
   @default_expiry_days 30
@@ -112,6 +120,12 @@ defmodule Convergence.Sync.AgentGrants do
   def fetch(grant, collection, record_id) do
     with_active_grant(grant, :read, fn dataset, _grant, _now ->
       Datasets.fetch_record(dataset, collection, record_id)
+    end)
+  end
+
+  def describe_schema(grant, collection) do
+    with_active_grant(grant, :read, fn dataset, _grant, _now ->
+      SchemaManifests.describe(dataset, collection)
     end)
   end
 

@@ -2,7 +2,7 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
   use ConvergenceWeb.ConnCase, async: true
 
   alias Convergence.Repo
-  alias Convergence.Sync.{AgentGrants, Auth, Datasets}
+  alias Convergence.Sync.{AgentGrants, Auth, Datasets, SchemaManifests}
   alias Convergence.Sync.Auth.{App, User}
   alias Ecto.Adapters.SQL.Sandbox
 
@@ -183,7 +183,9 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
     conn = bearer(conn, token)
 
     assert %{"result" => %{"tools" => tools}} = conn |> rpc("tools/list") |> json_response(200)
-    assert Enum.map(tools, & &1["name"]) == ~w(list_records get_record put_record delete_record)
+
+    assert Enum.map(tools, & &1["name"]) ==
+             ~w(describe_schema list_records get_record put_record delete_record)
 
     assert Enum.all?(tools, fn tool ->
              schema = tool["inputSchema"]
@@ -285,7 +287,7 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
     put = Map.put(mutation, "data", %{"text" => "sensitive"})
 
     assert %{"result" => %{"tools" => tools}} = conn |> rpc("tools/list") |> json_response(200)
-    assert Enum.map(tools, & &1["name"]) == ~w(list_records get_record put_record)
+    assert Enum.map(tools, & &1["name"]) == ~w(describe_schema list_records get_record put_record)
 
     assert %{"results" => [%{"status" => "applied"}]} =
              conn |> tool("put_record", put) |> structured()
@@ -320,6 +322,56 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
 
     assert %{"isError" => true, "structuredContent" => %{"error" => "invalid_request"}} =
              conn |> tool("list_records", %{"limit" => 26}) |> tool_result()
+  end
+
+  test "agents can discover a manifest and get actionable schema errors", %{
+    conn: conn,
+    grant: grant,
+    scope: scope,
+    dataset_id: dataset_id
+  } do
+    conn = bearer(conn, grant.token)
+    assert %{"manifest" => nil} = conn |> tool("describe_schema", %{}) |> structured()
+
+    manifest = %{
+      "version" => 1,
+      "collections" => %{
+        "notes" => %{
+          "description" => "Notes attached to the dataset.",
+          "schema" => %{
+            "type" => "object",
+            "required" => ["text"],
+            "properties" => %{"text" => %{"type" => "string"}}
+          }
+        }
+      }
+    }
+
+    assert {:ok, ^manifest} = SchemaManifests.publish(scope, dataset_id, manifest)
+
+    assert %{"manifest" => ^manifest} =
+             conn |> tool("describe_schema", %{"collection" => "notes"}) |> structured()
+
+    write = %{
+      "collection" => "notes",
+      "record_id" => Ecto.UUID.generate(),
+      "mutation_id" => Ecto.UUID.generate(),
+      "expected_revision" => nil,
+      "data" => %{"text" => 42}
+    }
+
+    assert %{
+             "isError" => true,
+             "structuredContent" => %{
+               "error" => "schema_validation_failed",
+               "details" => %{"path" => "/text"}
+             }
+           } = conn |> tool("put_record", write) |> tool_result()
+
+    assert %{"results" => [%{"status" => "applied"}]} =
+             conn
+             |> tool("put_record", %{write | "data" => %{"text" => "Example"}})
+             |> structured()
   end
 
   defp bearer(conn, token), do: put_req_header(conn, "authorization", "Bearer " <> token)
