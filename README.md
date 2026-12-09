@@ -86,9 +86,27 @@ The mobile app creates tokens from a dataset's sharing screen. A dataset owner c
 3. Use `GET /api/v1/datasets/{dataset_id}/agent-tokens` to show each token's name, expiry, permissions, last use, and revocation status. Use `DELETE /api/v1/datasets/{dataset_id}/agent-tokens/{token_id}` to revoke it. If the person who created a token loses ownership, the token loses access too.
 4. Use `GET /api/v1/datasets/{dataset_id}/agent-tokens/{token_id}/audit` to show the connector's applied mutations, newest first. Follow `next_cursor` while `has_more` is true. Owners can review the log after revoking a token.
 
-Grok calls `list_records`, `get_record`, and `put_record`. The token also enables `delete_record` if deletion was selected in the app. The server selects the dataset from the token. Record writes require a mutation UUID and an expected revision. Use a null expected revision to create a record. On a revision conflict, inspect the returned current record before retrying with a new mutation UUID. When retrying a request whose outcome is unknown, reuse its original mutation UUID and payload.
+Grok calls `list_records`, `search_records`, `get_record`, and `put_record`. The token also enables `delete_record` if deletion was selected in the app. The server selects the dataset from the token. Record writes require a mutation UUID and an expected revision. Use a null expected revision to create a record. On a revision conflict, inspect the returned current record before retrying with a new mutation UUID. When retrying a request whose outcome is unknown, reuse its original mutation UUID and payload.
 
 The MCP endpoint uses Streamable HTTP and requires the token for discovery and tool calls. List calls return up to 25 records per page, and each token can make up to 120 tool calls per minute. To keep the endpoint off the public internet, make it reachable through a private network that your hosted Grok Bot can join. [Grok Bot private networking](https://docs.grok.com/grok-bot/private-networks)
+
+### Search dataset records
+
+Use `search_records` to find current records. A `query` matches all search words across the record's text values, including nested text. Case is ignored. Omit `query` to browse. Search returns live records only.
+
+```json
+{
+  "query": "garden plan",
+  "collection": "tasks",
+  "filters": {"status": "open"},
+  "sort": {"field": "priority", "direction": "desc"},
+  "limit": 10
+}
+```
+
+- `collection` limits results to one collection. `filters` matches up to 10 top-level data fields by exact string, number, boolean, or null value. All filters must match, and a null filter matches an explicit null.
+- A field sort defaults to ascending. Missing, null, object, and array values come last in either direction. Without a field sort, text searches rank by relevance and browsing starts with the newest revision. Ties use the newest revision first.
+- Search returns `records`, `has_more`, and `next_offset`. Pass `next_offset` as `offset` with the same options for the next page. The default page size is 10 and the maximum is 25. Record edits between requests can shift results between pages.
 
 ### Publish a schema for agents
 

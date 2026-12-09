@@ -117,6 +117,12 @@ defmodule Convergence.Sync.AgentGrants do
     end)
   end
 
+  def search(grant, params) do
+    with_active_grant(grant, :read, fn dataset, _grant, _now ->
+      Datasets.search_records(dataset, params)
+    end)
+  end
+
   def fetch(grant, collection, record_id) do
     with_active_grant(grant, :read, fn dataset, _grant, _now ->
       Datasets.fetch_record(dataset, collection, record_id)

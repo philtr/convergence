@@ -17,6 +17,7 @@ defmodule Convergence.Sync.Datasets do
     Membership,
     MutationReceipt,
     Record,
+    RecordSearch,
     SchemaManifest,
     SchemaManifests
   }
@@ -115,6 +116,13 @@ defmodule Convergence.Sync.Datasets do
   def pull_records(dataset, params) do
     with {:ok, cursor, limit} <- validate_pull(params) do
       pull_records(dataset, cursor, limit)
+    end
+  end
+
+  @doc false
+  def search_records(dataset, params) do
+    with {:ok, results} <- RecordSearch.search(dataset, params) do
+      {:ok, Map.update!(results, "records", fn records -> Enum.map(records, &record_json/1) end)}
     end
   end
 

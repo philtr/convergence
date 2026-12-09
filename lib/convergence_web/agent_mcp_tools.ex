@@ -9,6 +9,7 @@ defmodule ConvergenceWeb.AgentMcpTools do
     "collection" => %{type: "string", minLength: 1, maxLength: 100},
     "record_id" => %{type: "string", format: "uuid"}
   }
+  @search_field %{type: "string", minLength: 1, maxLength: 100}
   @mutation_fields Map.merge(@record_key, %{
                      "mutation_id" => %{
                        type: "string",
@@ -40,6 +41,48 @@ defmodule ConvergenceWeb.AgentMcpTools do
         %{
           "cursor" => %{type: "integer", minimum: 0, default: 0},
           "limit" => %{type: "integer", minimum: 1, maximum: @max_limit, default: @default_limit}
+        },
+        [],
+        @read_annotations
+      ),
+      tool(
+        "search_records",
+        "Search live records in this dataset. Omit query to browse. By default, results are ordered by relevance when searching and newest revision when browsing. Pass next_offset as offset with the same options to continue.",
+        %{
+          "query" => %{
+            type: "string",
+            minLength: 1,
+            maxLength: 500,
+            description:
+              "Match all words in the record's text values, including nested text. Case is ignored."
+          },
+          "collection" =>
+            Map.put(
+              @record_key["collection"],
+              :description,
+              "Limit the search to this collection."
+            ),
+          "filters" => %{
+            type: "object",
+            maxProperties: 10,
+            propertyNames: @search_field,
+            additionalProperties: %{type: ["string", "number", "boolean", "null"]},
+            description:
+              "Match every listed top-level data field by exact value. Null matches an explicit null. The filters object can be up to 32 KiB of JSON."
+          },
+          "sort" => %{
+            type: "object",
+            properties: %{
+              "field" => Map.put(@search_field, :description, "Top-level data field to sort by."),
+              "direction" => %{type: "string", enum: ["asc", "desc"], default: "asc"}
+            },
+            required: ["field"],
+            additionalProperties: false,
+            description:
+              "Sort by a data field. Missing, null, object, and array values come last. Ties use newest revision first."
+          },
+          "limit" => %{type: "integer", minimum: 1, maximum: @max_limit, default: @default_limit},
+          "offset" => %{type: "integer", minimum: 0, maximum: 2_147_483_647, default: 0}
         },
         [],
         @read_annotations
@@ -96,6 +139,8 @@ defmodule ConvergenceWeb.AgentMcpTools do
       {:error, :invalid_request}
     end
   end
+
+  def call(grant, "search_records", args), do: AgentGrants.search(grant, args)
 
   def call(grant, "get_record", %{"collection" => collection, "record_id" => id} = args)
       when map_size(args) == 2,

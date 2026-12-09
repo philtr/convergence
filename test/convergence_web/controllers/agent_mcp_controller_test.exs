@@ -185,7 +185,7 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
     assert %{"result" => %{"tools" => tools}} = conn |> rpc("tools/list") |> json_response(200)
 
     assert Enum.map(tools, & &1["name"]) ==
-             ~w(describe_schema list_records get_record put_record delete_record)
+             ~w(describe_schema list_records search_records get_record put_record delete_record)
 
     assert Enum.all?(tools, fn tool ->
              schema = tool["inputSchema"]
@@ -233,6 +233,133 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
 
     assert %{"deleted" => true, "data" => nil} =
              conn |> tool("get_record", key) |> structured()
+
+    assert %{"records" => [], "has_more" => false, "next_offset" => nil} =
+             conn |> tool("search_records", %{}) |> structured()
+  end
+
+  test "agents search active records by text, collection, filters and sort", %{
+    conn: conn,
+    grant: grant
+  } do
+    conn = bearer(conn, grant.token)
+
+    records = [
+      {"tasks",
+       %{
+         "title" => "Buy peaches",
+         "status" => "open",
+         "priority" => 2,
+         "meta" => ["Market market trip to buy fruit"]
+       }},
+      {"tasks", %{"title" => "Buy pears", "status" => "done", "priority" => 10}},
+      {"notes", %{"title" => "Peaches", "status" => "open", "priority" => nil}},
+      {"notes", %{"title" => "Market"}}
+    ]
+
+    Enum.each(records, fn {collection, data} ->
+      assert %{"results" => [%{"status" => "applied"}]} =
+               conn
+               |> tool("put_record", %{
+                 "collection" => collection,
+                 "record_id" => Ecto.UUID.generate(),
+                 "mutation_id" => Ecto.UUID.generate(),
+                 "expected_revision" => nil,
+                 "data" => data
+               })
+               |> structured()
+    end)
+
+    assert %{
+             "records" => [%{"data" => %{"title" => "Buy peaches"}}],
+             "has_more" => false,
+             "next_offset" => nil
+           } =
+             conn
+             |> tool("search_records", %{"query" => "BUY market", "collection" => "tasks"})
+             |> structured()
+
+    assert %{"records" => [%{"revision" => 1}, %{"revision" => 4}]} =
+             conn |> tool("search_records", %{"query" => "market"}) |> structured()
+
+    assert %{"records" => [%{"revision" => 4}]} =
+             conn
+             |> tool("search_records", %{"query" => "market", "collection" => "notes"})
+             |> structured()
+
+    assert %{
+             "records" => [%{"data" => %{"title" => "Buy pears"}}],
+             "has_more" => false,
+             "next_offset" => nil
+           } =
+             conn
+             |> tool("search_records", %{
+               "collection" => "tasks",
+               "filters" => %{"status" => "done", "priority" => 10},
+               "sort" => %{"field" => "title", "direction" => "asc"}
+             })
+             |> structured()
+
+    assert %{
+             "records" => [%{"data" => %{"title" => "Buy peaches"}}],
+             "has_more" => false,
+             "next_offset" => nil
+           } =
+             conn
+             |> tool("search_records", %{
+               "filters" => %{"status" => "open"},
+               "limit" => 1,
+               "offset" => 1
+             })
+             |> structured()
+
+    assert %{
+             "records" => [%{"data" => %{"title" => "Buy pears"}}],
+             "has_more" => true,
+             "next_offset" => 1
+           } =
+             conn
+             |> tool("search_records", %{
+               "query" => "buy",
+               "sort" => %{"field" => "priority", "direction" => "desc"},
+               "limit" => 1
+             })
+             |> structured()
+
+    assert %{
+             "records" => [
+               %{"revision" => 1},
+               %{"revision" => 2},
+               %{"revision" => 4},
+               %{"revision" => 3}
+             ]
+           } =
+             conn
+             |> tool("search_records", %{"sort" => %{"field" => "priority"}})
+             |> structured()
+
+    assert %{"records" => [%{"revision" => 3}]} =
+             conn |> tool("search_records", %{"filters" => %{"priority" => nil}}) |> structured()
+  end
+
+  test "search_records rejects unsupported arguments and values", %{conn: conn, grant: grant} do
+    conn = bearer(conn, grant.token)
+
+    for args <- [
+          %{"query" => 1},
+          %{"query" => "   "},
+          %{"query" => <<0>>},
+          %{"collection" => ""},
+          %{"filters" => %{"status" => %{"value" => "open"}}},
+          %{"filters" => %{"status" => <<0>>}},
+          %{"sort" => %{"field" => "title", "direction" => "sideways"}},
+          %{"limit" => 26},
+          %{"offset" => -1},
+          %{"surprise" => true}
+        ] do
+      assert %{"isError" => true, "structuredContent" => %{"error" => "invalid_request"}} =
+               conn |> tool("search_records", args) |> tool_result()
+    end
   end
 
   test "a grant cannot read another dataset, even with a known record key", %{
@@ -251,6 +378,12 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
 
     assert %{"isError" => true, "structuredContent" => %{"error" => "not_found"}} =
              conn |> bearer(grant.token) |> tool("get_record", key) |> tool_result()
+
+    assert %{"records" => []} =
+             conn
+             |> bearer(grant.token)
+             |> tool("search_records", %{"query" => "other dataset"})
+             |> structured()
   end
 
   test "tool calls are rate limited per grant", %{
@@ -287,7 +420,9 @@ defmodule ConvergenceWeb.AgentMcpControllerTest do
     put = Map.put(mutation, "data", %{"text" => "sensitive"})
 
     assert %{"result" => %{"tools" => tools}} = conn |> rpc("tools/list") |> json_response(200)
-    assert Enum.map(tools, & &1["name"]) == ~w(describe_schema list_records get_record put_record)
+
+    assert Enum.map(tools, & &1["name"]) ==
+             ~w(describe_schema list_records search_records get_record put_record)
 
     assert %{"results" => [%{"status" => "applied"}]} =
              conn |> tool("put_record", put) |> structured()
